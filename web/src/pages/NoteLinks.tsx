@@ -13,10 +13,11 @@ import {
 } from "../api/notes";
 import { errorText } from "../auth/errors";
 import { Badge } from "../components/ui/Badge";
-import { Button } from "../components/ui/Button";
+import { Button, buttonClass } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { TextField } from "../components/ui/TextField";
+import { copyText } from "../lib/copyText";
 
 const MAX_ACTIVE = 5;
 const MAX_LINKS = 50;
@@ -52,7 +53,8 @@ export function NoteLinks() {
   const [label, setLabel] = useState("");
   const [day, setDay] = useState("");
   const [shown, setShown] = useState<Shown>();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
   const shareTitle = useRef<HTMLHeadingElement>(null);
   const labelInput = useRef<HTMLInputElement>(null);
   const shownToken = shown?.token;
@@ -71,7 +73,7 @@ export function NoteLinks() {
     onSuccess: (r) => {
       // the token is shown here once and kept nowhere else: not in the cache, not in storage
       setShown({ token: r.token, label: r.label });
-      setCopied(false);
+      setCopied(null);
       setLabel("");
       setDay("");
       void qc.invalidateQueries({ queryKey: key });
@@ -90,12 +92,9 @@ export function NoteLinks() {
     if (!create.isPending) create.mutate();
   };
   const copy = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      setCopied(false); // the link is in a read-only field the owner can select by hand
-    }
+    const ok = await copyText(url);
+    setCopied(ok ? "ok" : "failed");
+    if (!ok) linkInput.current?.select(); // the owner can press Ctrl+C
   };
 
   const err = create.error;
@@ -137,13 +136,24 @@ export function NoteLinks() {
             label={shown.label ? t("links.linkNamed", { label: shown.label }) : t("links.link")}
             value={shareUrl(shown.token)}
             readOnly
+            ref={linkInput}
             onFocus={(e) => e.currentTarget.select()}
+            onClick={(e) => e.currentTarget.select()}
           />
           <Button variant="primary" onClick={() => void copy(shareUrl(shown.token))}>
             {t("links.copy")}
           </Button>
+          <a
+            className={buttonClass("secondary")}
+            href={shareUrl(shown.token)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t("links.open")}
+          </a>
           <span role="status" className="links-copied">
-            {copied ? t("links.copied") : ""}
+            {copied === "ok" && t("links.copied")}
+            {copied === "failed" && t("links.copyFailed")}
           </span>
           <Button
             variant="ghost"

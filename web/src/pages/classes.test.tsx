@@ -403,7 +403,19 @@ describe("class screen, admin", () => {
     renderApp(`/classes/${CID}`);
     await userEvent.click(await screen.findByRole("button", { name: "Create invite link" }));
     await userEvent.click(await screen.findByRole("button", { name: "Copy link" }));
-    expect(await screen.findByText(/Could not copy/)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn't copy/)).toBeInTheDocument();
+    const field = screen.getByLabelText("Invite link") as HTMLInputElement;
+    expect(field.selectionEnd! - field.selectionStart!).toBe(LINK.length);
+  });
+
+  it("opens the invite link in a new tab", async () => {
+    mockApi(admin({ "POST /class-invite/create": ok({ ...invite(), token: TOKEN, link: LINK }) }));
+    renderApp(`/classes/${CID}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Create invite link" }));
+    const a = await screen.findByRole("link", { name: "Open link" });
+    expect(a).toHaveAttribute("href", LINK);
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a).toHaveAttribute("rel", "noopener noreferrer");
   });
 
   it("explains the cap of 5 active links", async () => {
