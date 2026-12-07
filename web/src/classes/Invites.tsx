@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   createInvite,
@@ -12,8 +12,9 @@ import { errorText } from "../auth/errors";
 import { SelectField } from "../components/SelectField";
 import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
-import { Button } from "../components/ui/Button";
+import { Button, buttonClass } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
+import { copyText } from "../lib/copyText";
 import { classErrorText } from "./classErrors";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -38,6 +39,7 @@ export function Invites({ classId }: { classId: string }) {
   const [days, setDays] = useState<string>("14");
   const [fresh, setFresh] = useState<ClassInviteCreated | null>(null);
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
   const [revoking, setRevoking] = useState<ClassInvite | null>(null);
   const create = useMutation({
     mutationFn: () => createInvite(classId, expiry(days)),
@@ -55,12 +57,9 @@ export function Invites({ classId }: { classId: string }) {
     },
   });
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(fresh?.link ?? "");
-      setCopied("ok");
-    } catch {
-      setCopied("failed");
-    }
+    const ok = await copyText(fresh?.link ?? "");
+    setCopied(ok ? "ok" : "failed");
+    if (!ok) linkInput.current?.select(); // the admin can press Ctrl+C
   };
   const hide = () => {
     setFresh(null);
@@ -98,11 +97,21 @@ export function Invites({ classId }: { classId: string }) {
               readOnly
               value={fresh.link}
               autoComplete="off"
+              ref={linkInput}
               onFocus={(e) => e.currentTarget.select()}
+              onClick={(e) => e.currentTarget.select()}
             />
           </div>
           <div className="row-actions">
             <Button onClick={() => void copy()}>{t("classes.invites.copy")}</Button>
+            <a
+              className={buttonClass("secondary")}
+              href={fresh.link}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("classes.invites.open")}
+            </a>
             <Button variant="ghost" onClick={hide}>
               {t("classes.invites.hide")}
             </Button>

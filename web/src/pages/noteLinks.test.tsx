@@ -77,7 +77,7 @@ describe("note links", () => {
     );
     // the list refreshed without any token
     expect((await screen.findAllByText("Class chat")).length).toBeGreaterThan(0);
-    expect(document.body.innerHTML.split(TOKEN).length - 1).toBe(1); // only in the one field
+    expect(document.body.innerHTML.split(TOKEN).length - 1).toBe(2); // only in the link block: the field and the Open link href
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(document.body.innerHTML).not.toContain(TOKEN);
   });
@@ -100,6 +100,52 @@ describe("note links", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Copy link" }));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/c/${TOKEN}`);
     expect(await screen.findByText("Copied")).toBeInTheDocument();
+  });
+
+  it("opens the link in a new tab and selects the field on click", async () => {
+    serve([]);
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Create link" }));
+    const a = await screen.findByRole("link", { name: "Open link" });
+    expect(a).toHaveAttribute("href", `${window.location.origin}/c/${TOKEN}`);
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a).toHaveAttribute("rel", "noopener noreferrer");
+    const field = screen.getByLabelText("Link") as HTMLInputElement;
+    expect(field).toHaveAttribute("readonly");
+    field.setSelectionRange(0, 0);
+    await userEvent.click(field);
+    expect(field.selectionEnd! - field.selectionStart!).toBe(field.value.length);
+  });
+
+  it("falls back to execCommand when the clipboard is refused", async () => {
+    serve([]);
+    open();
+    const exec = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", { value: exec, configurable: true });
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Create link" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(exec).toHaveBeenCalledWith("copy");
+    Reflect.deleteProperty(document, "execCommand");
+  });
+
+  it("says so and selects the field when nothing can copy", async () => {
+    serve([]);
+    open();
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Create link" }));
+    const field = (await screen.findByLabelText("Link")) as HTMLInputElement;
+    await userEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+    expect(await screen.findByText(/Couldn't copy/)).toBeInTheDocument();
+    expect(screen.queryByText("Copied")).toBeNull();
+    expect(field.selectionEnd! - field.selectionStart!).toBe(field.value.length);
   });
 
   it("sends the picked day as the end of that day", async () => {

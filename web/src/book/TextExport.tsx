@@ -6,6 +6,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
 import { Toast } from "../components/ui/Toast";
+import { copyText } from "../lib/copyText";
 
 type Job = "download" | "copy" | "revoke";
 const TOAST_MS = 4000;
@@ -73,7 +74,7 @@ export function TextExport({ bookId }: { bookId: string }) {
       setPartial(book.truncated ? book : null);
       setManual("");
       if (job === "download") return saveFile(book.text, book.filename);
-      if (await copy(book.text)) say(t("print.export.copied"));
+      if (await copyText(book.text)) say(t("print.export.copied"));
       else setManual(book.text);
     });
   }
@@ -174,28 +175,4 @@ export function TextExport({ bookId }: { bookId: string }) {
       )}
     </section>
   );
-}
-
-/** The clipboard API, then the old way through a selected textarea. False when the browser refused both. */
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // no clipboard API, or refused (no permission, or the user gesture is gone after the request): try execCommand
-  }
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.readOnly = true;
-  ta.setAttribute("aria-hidden", "true");
-  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-  document.body.append(ta);
-  ta.select();
-  try {
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  } finally {
-    ta.remove();
-  }
 }
